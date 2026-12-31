@@ -85,6 +85,24 @@ En otros sistemas, desde la [página de descarga](https://antigravity.google/dow
 agy login
 ```
 
+Comprobá que entraste bien. El primer comando muestra tu cuota y el segundo, los modelos que tenés:
+
+```bash
+agy usage
+```
+
+```bash
+agy models
+```
+
+**Si tu cuenta es de Google Workspace:**
+
+- Entrá con la cuenta del trabajo, no con tu Gmail personal. Si te pide elegir plan, elegí el de la organización.
+- Si entraste con la cuenta equivocada, corré `agy logout` y después `agy login`.
+- Usá el CLI o la app Antigravity. La app llamada Antigravity IDE [solo acepta cuentas personales](https://antigravity.google/docs/workspace/).
+- Si no aparece ningún plan, quien administra el Workspace tiene que [revisar el acceso](https://knowledge.workspace.google.com/p/agy-admin).
+- Cada persona usa su propia cuenta y tiene su propia cuota.
+
 ### 3. La skill
 
 Dentro de Claude Code:
@@ -131,6 +149,8 @@ Pedile a Claude Code:
 
 Si responde con el porcentaje de los que tenés, está listo. Del que no tengas va a decir que no lo encontró: es lo esperado.
 
+Si te pide permiso para correr el script de la skill, aprobalo. Si no encuentra la skill, cerrá esa sesión y abrí otra.
+
 ## Ver el consumo de un vistazo
 
 Si querés tener a la vista cuánto te queda de Claude, Codex y Antigravity, sin preguntarle a Claude, está [**Medidor IA**](https://github.com/matecocidocontortafritas/medidor-ia): un widget de escritorio para Mac y Windows, gratis y de código abierto.
@@ -141,11 +161,26 @@ Es opcional: este esquema consulta la cuota por su cuenta. La instalación está
 
 ## Cómo se usa
 
-Le hablás a Claude como siempre:
+Le hablás a Claude como siempre. Cambiá «Codex» por «Gemini» según lo que tengas:
 
-- «Pasale a Codex este refactor y revisá lo que haga.»
-- «Pedile a Gemini que revise este diff antes de mergear.»
-- «Que Codex critique esta spec y contame qué hallazgos se sostienen.»
+| Querés | Decile a Claude |
+|---|---|
+| Una segunda opinión | «Que Codex revise este plan y contame qué hallazgos se sostienen» |
+| Revisar código | «Pasale el diff a Gemini y verificá lo que encuentre» |
+| Delegar | «Armá el pedido, que lo programe Codex, y después revisá el diff y corré los tests» |
+| Ver cuánto queda | «¿Cuánta cuota me queda?» |
+
+**Empezá por las revisiones.** Son lo más seguro, porque el agente lee sin modificar archivos. Cuando le tomes confianza, pasá a delegar. Para eso el proyecto tiene que estar en Git y sin cambios pendientes: así se ve qué tocó el agente y se puede volver atrás.
+
+### En qué conviene gastar la cuota
+
+| Usalos para | Evitalos para |
+|---|---|
+| Revisar cambios que tocan plata, stock o datos de clientes, sin pasarles esos datos | Preguntas rápidas |
+| Revisar un plan antes de ejecutarlo | Cambios de una línea |
+| Programar tareas bien definidas | Pedidos vagos o proyectos completos de una sola vez |
+
+La cuota de Antigravity incluida en Workspace es semanal y Google no publica cuánto es. Como referencia, en nuestras pruebas un pedido mínimo gastó cerca del 1 % de la semana, y revisar un repo chico, bastante más. Un pedido corto y concreto rinde más.
 
 ### Quién hace qué, con los tres
 
@@ -230,6 +265,8 @@ Opciones: `--modelo`, `--esfuerzo`, `--tope` y `--timeout`. Sin `--modelo`, usa 
 | «No encontré `codex`» o «`agy`» | Instalalo y abrí una terminal nueva |
 | «Falta iniciar sesión» | Corré `codex login` o `agy login` |
 | «`hacer` necesita un repo git…» | Hacé un commit o guardá tus cambios antes |
+| Claude no encuentra la skill | Abrí una sesión nueva; si sigue, repetí el paso 3 |
+| Se terminó la cuota | Seguí con Claude hasta que se renueve; `cuota` muestra la fecha |
 | La cuota aparece como `null` | El programa cambió o no respondió; actualizalo. No impide trabajar |
 | Gemini responde a medias | Mirá `avisos` y el `log`: suele ser un comando que el sandbox negó |
 | El modelo no existe | Sacá `--modelo`, o elegí uno que aparezca en `agy models` o en `/model` dentro de Codex |
@@ -245,6 +282,14 @@ Las pruebas usan versiones simuladas de los dos programas, así que no gastan cu
 ```bash
 python3 -m unittest discover tests
 ```
+
+## Documentación oficial
+
+- [Claude Code: instalar plugins](https://code.claude.com/docs/en/plugins/install)
+- [Codex CLI](https://developers.openai.com/codex/cli)
+- [Antigravity con cuentas de Workspace](https://antigravity.google/docs/workspace/)
+- [Antigravity: administración, cuota y privacidad](https://knowledge.workspace.google.com/p/agy-admin)
+- [Antigravity CLI desde scripts](https://antigravity.google/docs/cli/headless/)
 
 ## Licencia
 
