@@ -1,0 +1,196 @@
+# Claude + Codex + Antigravity
+
+Un esquema para programar con tres agentes en vez de uno: **Claude Code dirige**, y **Codex** (OpenAI) y **Antigravity** (Gemini, de Google) programan y revisan. Todo se maneja desde Claude Code, hablándole normalmente.
+
+Sirve si ya pagás más de una suscripción y querés aprovecharlas juntas. También funciona con uno solo de los dos ayudantes.
+
+```text
+                    vos
+                     │
+                Claude Code          entiende, decide, reparte y verifica
+                 ┌───┴───┐
+              Codex   Antigravity    programan y revisan
+                 └───┬───┘
+                tu repo git
+```
+
+## Qué ganás
+
+- **Más capacidad.** El trabajo largo gasta la cuota de Codex o de Antigravity, y no la de Claude.
+- **Otra mirada.** Un modelo distinto puede ver errores que el primero dejó pasar.
+- **Relevo.** Si uno se queda sin cuota, sigue otro.
+
+Lo que no cambia: los ayudantes también se equivocan. Por eso Claude revisa el diff y corre las pruebas antes de dar algo por bueno.
+
+## Qué necesitás
+
+| Programa | Para qué | Cuenta |
+|---|---|---|
+| [Claude Code](https://claude.com/claude-code) | Dirigir | Un plan de Claude que lo incluya |
+| [Codex CLI](https://github.com/openai/codex) | Programar y revisar | ChatGPT Plus, Pro, Business, Edu o Enterprise |
+| [Antigravity CLI](https://antigravity.google/product/antigravity-cli) (`agy`) | Programar y revisar | Una cuenta de Google con acceso a Antigravity; algunos planes de Workspace lo incluyen |
+| Python 3.9 o superior y Git | Correr el script | — |
+
+Hace falta al menos uno entre Codex y Antigravity. Los planes y los límites cambian seguido: miralos en la página de cada servicio.
+
+## Instalación
+
+### 1. Codex
+
+En macOS, con [Homebrew](https://brew.sh):
+
+```bash
+brew install --cask codex
+```
+
+O con npm:
+
+```bash
+npm install -g @openai/codex
+```
+
+Después iniciá sesión con tu cuenta de ChatGPT:
+
+```bash
+codex login
+```
+
+### 2. Antigravity
+
+En macOS:
+
+```bash
+brew install --cask antigravity-cli
+```
+
+En otros sistemas, desde la [página de descarga](https://antigravity.google/download). Después iniciá sesión con tu cuenta de Google:
+
+```bash
+agy login
+```
+
+### 3. La skill
+
+Dentro de Claude Code:
+
+```text
+/plugin marketplace add matecocidocontortafritas/claude-codex-antigravity
+```
+
+```text
+/plugin install equipo-ia@claude-codex-antigravity
+```
+
+Abrí una sesión nueva para que la tome.
+
+### 4. El reparto por omisión (opcional)
+
+Con la skill instalada, Claude ayuda cuando se lo pedís o cuando ve que la tarea lo amerita. Si querés que reparta siempre, copiá el contenido de [reglas/equipo.md](reglas/equipo.md) en tu `~/.claude/CLAUDE.md` (todos tus proyectos) o en el `CLAUDE.md` de un proyecto.
+
+Leelo antes: autoriza a gastar toda la cuota incluida sin preguntar. Si preferís guardar una parte, cambiá esa línea.
+
+### 5. Probalo
+
+Pedile a Claude Code:
+
+> ¿Cuánta cuota me queda en Codex y en Gemini?
+
+Si responde con los porcentajes, está listo.
+
+## Cómo se usa
+
+Le hablás a Claude como siempre:
+
+- «Pasale a Codex este refactor y revisá lo que haga.»
+- «Pedile a Gemini que revise este diff antes de mergear.»
+- «Que Codex critique esta spec y contame qué hallazgos se sostienen.»
+
+### Quién hace qué
+
+| Tarea | Programa | Revisa |
+|---|---|---|
+| Chica | Claude | Claude corre las pruebas |
+| Larga, de bajo riesgo | Codex | Claude |
+| Riesgosa (dinero, datos de clientes, producción, APIs externas) | Codex o Claude | Codex la spec, Gemini el diff final, Claude verifica |
+| Codex sin cuota | Gemini, en partes acotadas; después Claude | Claude |
+
+| | Conviene darle | Conviene no darle |
+|---|---|---|
+| **Claude** | Decisiones, conectores, navegador, producción, verificación final | Trabajo largo y mecánico |
+| **Codex** | Programación larga, refactors, tests, migraciones, revisión | Lo que necesita tus conectores de Claude |
+| **Gemini** | Piezas acotadas, tests, revisión independiente | Tareas con red o dependencias nuevas; cambios enormes en un solo pedido |
+
+Este reparto sale de nuestro uso, no de una comparación medida. Ajustalo a tu experiencia.
+
+### Un ejemplo de tarea riesgosa
+
+1. Claude investiga y escribe la spec.
+2. Codex la revisa. Claude comprueba cada hallazgo y corrige.
+3. Claude hace un commit y le encarga la programación a Codex.
+4. Claude mira el diff y corre las pruebas.
+5. Gemini revisa el diff final.
+6. Claude te cuenta qué se hizo, qué se probó y qué falta. Publicar lo decidís vos.
+
+## Cómo funciona por dentro
+
+La skill le explica a Claude cuándo delegar. El trabajo lo hace un solo archivo, [puente.py](plugins/equipo-ia/skills/equipo-ia/scripts/puente.py), que llama a los programas oficiales `codex` y `agy`:
+
+```bash
+python3 puente.py cuota
+```
+
+```bash
+python3 puente.py revisar codex --pedido pedido.md --cd ~/mi-proyecto
+```
+
+```bash
+python3 puente.py hacer gemini --pedido pedido.md --cd ~/mi-proyecto
+```
+
+| Modo | Codex | Gemini |
+|---|---|---|
+| `revisar` | Sandbox `read-only` | Modo `plan` con sandbox |
+| `hacer` | Sandbox `workspace-write` | Modo `accept-edits` con sandbox |
+
+Cuidados que toma el script:
+
+- **`hacer` exige un repo git sin cambios pendientes**, así lo que hizo el agente queda separado de lo tuyo.
+- **Compara el repo antes y después**, también en `revisar`. Si algo cambió, lo informa. No mira los archivos ignorados por git.
+- **Muestra los avisos de `agy`**, que puede terminar «bien» aunque le hayan negado acciones.
+- **No arranca sin cuota.** Con `--tope 70` guardás el 30 %. Si no logra averiguar la cuota, sigue igual.
+
+Opciones: `--modelo`, `--esfuerzo` (solo Codex), `--tope` y `--timeout`. Sin `--modelo`, usa el que tengas configurado en cada programa.
+
+## Seguridad y términos de uso
+
+- **Lo que mandás sale de tu computadora** hacia OpenAI o Google. No incluyas secretos ni datos de clientes. Ojo: los agentes pueden leer los archivos del proyecto, así que tampoco dejes ahí claves en texto plano.
+- **El sandbox reduce el riesgo, no lo elimina.** Trabajá con git y revisá el diff.
+- **Usá los programas oficiales, con tu propia cuenta.** Al 31 de diciembre de 2026, los [términos de Antigravity](https://antigravity.google/terms) permiten llamar a su CLI sin modificar desde otra herramienta. Prohíben sacar sus tokens para usarlos en otro lado y compartir o juntar los accesos individuales de varias personas. Leelos antes de usarlo: pueden cambiar.
+- **No compra nada.** Si se termina la cuota incluida, pasa al siguiente agente. Si activaste créditos o uso extra en alguno de los servicios, esa configuración la maneja cada servicio.
+
+## Problemas comunes
+
+| Qué ves | Qué hacer |
+|---|---|
+| «No encontré `codex`» o «`agy`» | Instalalo y abrí una terminal nueva |
+| «Falta iniciar sesión» | Corré `codex login` o `agy login` |
+| «`hacer` necesita un repo git…» | Hacé un commit o guardá tus cambios antes |
+| La cuota aparece como `null` | El programa cambió o no respondió; actualizalo. No impide trabajar |
+| Gemini responde a medias | Mirá `avisos` y el `log`: suele ser un comando que el sandbox negó |
+| El modelo no existe | Sacá `--modelo`, o elegí uno que aparezca en `agy models` o en `/model` dentro de Codex |
+
+## Probado con
+
+macOS, Codex CLI 0.180.0-alpha.5.1, Antigravity CLI 1.6.6 y Python 3.15. En Linux y Windows no lo probamos.
+
+La cuota de Codex se consulta con `codex app-server`, que OpenAI marca como experimental: puede cambiar entre versiones.
+
+Las pruebas usan versiones simuladas de los dos programas, así que no gastan cuota:
+
+```bash
+python3 -m unittest discover tests
+```
+
+## Licencia
+
+[MIT](LICENSE). Proyecto independiente, sin relación con Anthropic, OpenAI ni Google.

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "claude-codex-antigravity",
+  "description": "Claude Code dirige; Codex y Antigravity (Gemini) programan y revisan.",
+  "owner": { "name": "Growth Lab" },
+  "plugins": [
+    {
+      "name": "equipo-ia",
+      "description": "Skill y script para que Claude Code le pase trabajo a Codex y a Antigravity, y revise lo que devuelven.",
+      "source": "./plugins/equipo-ia",
+      "category": "development",
+      "author": { "name": "Growth Lab" }
+    }
+  ]
+}
