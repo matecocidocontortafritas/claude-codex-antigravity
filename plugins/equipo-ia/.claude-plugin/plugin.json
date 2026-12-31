@@ -1,7 +1,7 @@
 {
   "name": "equipo-ia",
-  "version": "0.1.0",
-  "description": "Claude Code dirige; Codex y Antigravity (Gemini) programan y revisan.",
+  "version": "0.1.1",
+  "description": "Para quienes usan Claude Code y tienen Codex, Antigravity (Gemini) o los dos: Claude dirige y ellos programan y revisan.",
   "author": { "name": "Growth Lab" },
   "license": "MIT",
   "keywords": ["codex", "antigravity", "gemini", "multiagente", "revision-cruzada"]

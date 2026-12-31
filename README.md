@@ -1,8 +1,20 @@
 # Claude + Codex + Antigravity
 
-Un esquema para programar con tres agentes en vez de uno: **Claude Code dirige**, y **Codex** (OpenAI) y **Antigravity** (Gemini, de Google) programan y revisan. Todo se maneja desde Claude Code, hablándole normalmente.
+**Para quienes usan [Claude Code](https://claude.com/claude-code) y además tienen Codex, Antigravity o los dos.** Muchas veces esos programas ya vienen incluidos en algo que pagás, como ChatGPT o Google Workspace, y quedan sin usar. Acá está cómo ponerlos a trabajar para Claude.
 
-Sirve si ya pagás más de una suscripción y querés aprovecharlas juntas. También funciona con uno solo de los dos ayudantes.
+La idea: **Claude Code dirige**, y **Codex** (OpenAI) y **Antigravity** (Gemini, de Google) programan y revisan. Vos le seguís hablando solo a Claude.
+
+## ¿Cuál es tu caso?
+
+| Tenés | Quién programa lo largo | Quién revisa | Qué instalar |
+|---|---|---|---|
+| **Claude + Codex + Antigravity** | Codex, y Gemini toma la posta si se queda sin cuota | Codex las specs, Gemini el diff final | [Pasos 1, 2 y 3](#instalación) |
+| **Claude + Codex** | Codex | Codex lo que escribe Claude; Claude lo que escribe Codex | [Pasos 1 y 3](#instalación) |
+| **Claude + Antigravity** | Gemini, en partes acotadas; Claude el resto | Gemini lo que escribe Claude; Claude lo que escribe Gemini | [Pasos 2 y 3](#instalación) |
+
+Es la misma instalación para los tres casos: la skill usa lo que encuentra en tu computadora. Si mañana sumás el que te falta, lo instalás y listo.
+
+**No es para vos** si no usás Claude Code: acá siempre dirige Claude.
 
 ```text
                     vos
@@ -18,7 +30,7 @@ Sirve si ya pagás más de una suscripción y querés aprovecharlas juntas. Tamb
 
 - **Más capacidad.** El trabajo largo gasta la cuota de Codex o de Antigravity, y no la de Claude.
 - **Otra mirada.** Un modelo distinto puede ver errores que el primero dejó pasar.
-- **Relevo.** Si uno se queda sin cuota, sigue otro.
+- **Relevo.** Si un ayudante se queda sin cuota, sigue el otro o termina Claude.
 
 Lo que no cambia: los ayudantes también se equivocan. Por eso Claude revisa el diff y corre las pruebas antes de dar algo por bueno.
 
@@ -31,11 +43,13 @@ Lo que no cambia: los ayudantes también se equivocan. Por eso Claude revisa el 
 | [Antigravity CLI](https://antigravity.google/product/antigravity-cli) (`agy`) | Programar y revisar | Una cuenta de Google con acceso a Antigravity; algunos planes de Workspace lo incluyen |
 | Python 3.9 o superior y Git | Correr el script | — |
 
-Hace falta al menos uno entre Codex y Antigravity. Los planes y los límites cambian seguido: miralos en la página de cada servicio.
+Claude Code es obligatorio. De los otros dos alcanza con uno. Los planes y los límites cambian seguido: miralos en la página de cada servicio.
 
 ## Instalación
 
 ### 1. Codex
+
+Si no tenés Codex, salteá este paso. Si en Mac ya tenés la app de ChatGPT con Codex, tampoco hace falta instalarlo: el script lo encuentra ahí. Si te dice que falta iniciar sesión, iniciala en la app.
 
 En macOS, con [Homebrew](https://brew.sh):
 
@@ -56,6 +70,8 @@ codex login
 ```
 
 ### 2. Antigravity
+
+Si no tenés Antigravity, salteá este paso.
 
 En macOS:
 
@@ -83,6 +99,24 @@ Dentro de Claude Code:
 
 Abrí una sesión nueva para que la tome.
 
+**Si usás más de una computadora**, poné esto en el `~/.claude/settings.json` de cada una, junto con lo que ya tengas. Con `autoUpdate`, las versiones nuevas llegan solas:
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "claude-codex-antigravity": {
+      "source": { "source": "github", "repo": "matecocidocontortafritas/claude-codex-antigravity" },
+      "autoUpdate": true
+    }
+  },
+  "enabledPlugins": {
+    "equipo-ia@claude-codex-antigravity": true
+  }
+}
+```
+
+La sesión de Codex y la de Antigravity se inician una vez por computadora.
+
 ### 4. El reparto por omisión (opcional)
 
 Con la skill instalada, Claude ayuda cuando se lo pedís o cuando ve que la tarea lo amerita. Si querés que reparta siempre, copiá el contenido de [reglas/equipo.md](reglas/equipo.md) en tu `~/.claude/CLAUDE.md` (todos tus proyectos) o en el `CLAUDE.md` de un proyecto.
@@ -95,7 +129,7 @@ Pedile a Claude Code:
 
 > ¿Cuánta cuota me queda en Codex y en Gemini?
 
-Si responde con los porcentajes, está listo.
+Si responde con el porcentaje de los que tenés, está listo. Del que no tengas va a decir que no lo encontró: es lo esperado.
 
 ## Ver el consumo de un vistazo
 
@@ -113,7 +147,7 @@ Le hablás a Claude como siempre:
 - «Pedile a Gemini que revise este diff antes de mergear.»
 - «Que Codex critique esta spec y contame qué hallazgos se sostienen.»
 
-### Quién hace qué
+### Quién hace qué, con los tres
 
 | Tarea | Programa | Revisa |
 |---|---|---|
@@ -128,9 +162,20 @@ Le hablás a Claude como siempre:
 | **Codex** | Programación larga, refactors, tests, migraciones, revisión | Lo que necesita tus conectores de Claude |
 | **Gemini** | Piezas acotadas, tests, revisión independiente | Tareas con red o dependencias nuevas; cambios enormes en un solo pedido |
 
+### Con uno solo
+
+| | Claude + Codex | Claude + Antigravity |
+|---|---|---|
+| Tarea chica | Claude | Claude |
+| Tarea larga | Codex programa, Claude revisa y prueba | Se divide en partes; Gemini hace las acotadas y Claude el resto |
+| Tarea riesgosa | Claude escribe la spec, Codex la revisa. Programa uno y revisa el otro | Igual, con Gemini en el lugar de Codex |
+| Se terminó la cuota | Sigue Claude | Sigue Claude |
+
+La regla de fondo es la misma en todos los casos: **quien programa no es el único que revisa**.
+
 Este reparto sale de nuestro uso, no de una comparación medida. Ajustalo a tu experiencia.
 
-### Un ejemplo de tarea riesgosa
+### Un ejemplo de tarea riesgosa, con los tres
 
 1. Claude investiga y escribe la spec.
 2. Codex la revisa. Claude comprueba cada hallazgo y corrige.

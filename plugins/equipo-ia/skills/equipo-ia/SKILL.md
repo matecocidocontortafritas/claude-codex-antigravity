@@ -23,7 +23,14 @@ Script: `scripts/puente.py`, dentro de la carpeta de esta skill. Abajo, `<skill>
   red o instalar dependencias, ni cambios grandes de muchos archivos en un solo pedido.
 - **Claude:** decidir la arquitectura, conectores, navegador, datos reales, producción y la verificación final. Tampoco
   delegues lo que cuesta más explicar que hacer.
-- Si falta uno de los dos, el otro hace ambos trabajos. Si la persona nombra uno, usá ese.
+- Si la persona nombra uno, usá ese.
+
+La tabla supone que están los tres. Corré `cuota` para saber cuáles hay:
+
+- **Solo Codex:** programa lo largo y revisa lo que escribe Claude. Lo que programa Codex lo revisa Claude.
+- **Solo Gemini:** programa las piezas acotadas y revisa lo que escribe Claude. Dividí las tareas largas; lo que no se pueda
+  dividir lo hace Claude. Lo que programa Gemini lo revisa Claude.
+- No le insistas a la persona para que instale el que le falta.
 
 ## Revisar
 

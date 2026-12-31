@@ -26,7 +26,9 @@ from datetime import datetime
 from pathlib import Path
 
 PROGRAMAS = {"codex": "codex", "gemini": "agy"}
-LOGIN = {"codex": ["codex", "login", "status"], "gemini": ["agy", "login", "--status"]}
+LOGIN = {"codex": ["login", "status"], "gemini": ["login", "--status"]}
+# La app de ChatGPT para Mac trae Codex adentro, pero no lo agrega al PATH.
+CODEX_EN_APP = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin"
 
 SOLO_LECTURA = """Esta es una revisión de solo lectura. No crees ni modifiques archivos, y no le pases el trabajo a otro agente.
 Contestá directamente con la revisión completa, sin pedir que te aprueben un plan.
@@ -64,6 +66,8 @@ def matar(proceso):
 
 def programa(agente):
     ruta = shutil.which(PROGRAMAS[agente])
+    if not ruta and agente == "codex":
+        ruta = shutil.which("codex", path=CODEX_EN_APP)
     if not ruta:
         raise Salir(127, f"No encontré `{PROGRAMAS[agente]}`. Hay que instalarlo.")
     return ruta
@@ -83,7 +87,7 @@ def cuota_codex():
         proceso.stdin.flush()
 
     try:
-        enviar({"id": 1, "method": "initialize", "params": {"clientInfo": {"name": "equipo-ia", "version": "0.1.0"}}})
+        enviar({"id": 1, "method": "initialize", "params": {"clientInfo": {"name": "equipo-ia", "version": "0.1.1"}}})
         for linea in proceso.stdout:
             mensaje = json.loads(linea)
             if mensaje.get("id") == 1:
@@ -211,12 +215,12 @@ def correr_gemini(pedido, carpeta, a, log):
 
 
 def trabajar(a):
-    programa(a.agente)
+    cli = programa(a.agente)
     if not a.cd.is_dir():
         raise Salir(1, f"No existe la carpeta {a.cd}.")
     if not a.pedido.is_file():
         raise Salir(1, f"No existe el pedido {a.pedido}.")
-    sesion = correr(LOGIN[a.agente], timeout=60)
+    sesion = correr([cli, *LOGIN[a.agente]], timeout=60)
     if sesion.returncode != 0:
         detalle = (sesion.stderr or sesion.stdout).strip()[-300:]
         raise Salir(4, f"Falta iniciar sesión: la persona tiene que correr `{PROGRAMAS[a.agente]} login`. {detalle}")
