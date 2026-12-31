@@ -42,7 +42,8 @@ Script: `scripts/puente.py`, dentro de la carpeta de esta skill. Abajo, `<skill>
 
 ## Cuota
 
-`python3 <skill>/scripts/puente.py cuota` muestra lo usado por cada uno. Por omisión se usa toda la cuota incluida: primero
+`python3 <skill>/scripts/puente.py cuota` muestra lo usado por cada uno. Si la persona quiere verlo siempre en
+pantalla, existe el widget [Medidor IA](https://github.com/matecocidocontortafritas/medidor-ia). Por omisión se usa toda la cuota incluida: primero
 Codex, después Gemini, y Claude termina. Con `--tope 70` el agente no arranca si ya gastó el 70 %.
 
 Si uno se corta a mitad de una tarea: revisá lo que dejó, probalo, hacé un commit en la rama de trabajo si la persona ya
@@ -53,7 +54,7 @@ autorizó commits, y escribí un pedido nuevo con lo hecho y lo que falta.
 | Código | Qué pasó | Qué hacer |
 |---|---|---|
 | 0 | Terminó | Verificar igual |
-| 1 | Falló o no respondió | Leer el `log`; no reintentar a ciegas |
+| 1 | Falló o no respondió (`rc_cli` trae el código original) | Leer `avisos` y el `log`; no reintentar a ciegas |
 | 3 | Sin cuota | Pasar al siguiente agente y avisar |
 | 4 | Sin sesión | Pedirle a la persona que inicie sesión |
 | 5 | Repo con cambios | Resolver esos cambios antes |

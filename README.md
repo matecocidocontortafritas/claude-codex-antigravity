@@ -97,6 +97,14 @@ Pedile a Claude Code:
 
 Si responde con los porcentajes, está listo.
 
+## Ver el consumo de un vistazo
+
+Si querés tener a la vista cuánto te queda de Claude, Codex y Antigravity, sin preguntarle a Claude, está [**Medidor IA**](https://github.com/matecocidocontortafritas/medidor-ia): un widget de escritorio para Mac y Windows, gratis y de código abierto.
+
+[![Medidor IA: una barra de uso por cada límite de Claude, Codex y Antigravity](https://raw.githubusercontent.com/matecocidocontortafritas/medidor-ia/main/docs/widget-claro.png)](https://github.com/matecocidocontortafritas/medidor-ia)
+
+Es opcional: este esquema consulta la cuota por su cuenta. La instalación está explicada en ese repo.
+
 ## Cómo se usa
 
 Le hablás a Claude como siempre:
@@ -159,7 +167,7 @@ Cuidados que toma el script:
 - **Muestra los avisos de `agy`**, que puede terminar «bien» aunque le hayan negado acciones.
 - **No arranca sin cuota.** Con `--tope 70` guardás el 30 %. Si no logra averiguar la cuota, sigue igual.
 
-Opciones: `--modelo`, `--esfuerzo` (solo Codex), `--tope` y `--timeout`. Sin `--modelo`, usa el que tengas configurado en cada programa.
+Opciones: `--modelo`, `--esfuerzo`, `--tope` y `--timeout`. Sin `--modelo`, usa el que tengas configurado en cada programa.
 
 ## Seguridad y términos de uso
 

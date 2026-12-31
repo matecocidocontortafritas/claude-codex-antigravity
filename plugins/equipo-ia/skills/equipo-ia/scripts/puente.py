@@ -13,7 +13,9 @@ Códigos de salida: 0 bien · 1 falló o no respondió · 3 sin cuota · 4 falta
 """
 import argparse
 import json
+import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -26,8 +28,11 @@ PROGRAMAS = {"codex": "codex", "gemini": "agy"}
 LOGIN = {"codex": ["codex", "login", "status"], "gemini": ["agy", "login", "--status"]}
 
 SOLO_LECTURA = """Esta es una revisión de solo lectura. No crees ni modifiques archivos, y no le pases el trabajo a otro agente.
-Si una acción está bloqueada, seguí sin ella: usá tus herramientas para leer y buscar archivos.
 Contestá directamente con la revisión completa, sin pedir que te aprueben un plan.
+
+"""
+# agy corta la respuesta si intenta usar la terminal en modo plan.
+SIN_TERMINAL = """No ejecutes comandos de terminal: están bloqueados y cortan la respuesta. Usá solo tus herramientas para ver y buscar archivos.
 
 """
 TRABAJO = """Hacé solo lo que pide este encargo, dentro de esta carpeta. No hagas commits ni le pases el trabajo a otro agente.
@@ -129,45 +134,72 @@ def foto(carpeta):
     for nombre in git(raiz, "ls-files", "--others", "--exclude-standard", "-z").decode(errors="surrogateescape").split("\0"):
         if nombre:
             nuevos[nombre] = git(raiz, "hash-object", "--", nombre)
-    return {"commit": commit, "estado": git(raiz, "status", "--porcelain", "-uall"),
-            "diff": git(raiz, "diff", "HEAD"), "nuevos": nuevos}
+    estado, diff = git(raiz, "status", "--porcelain", "-uall"), git(raiz, "diff", "--binary", "HEAD")
+    if estado is None or diff is None:
+        raise Salir(1, "No pude leer el estado de git.")
+    return {"commit": commit, "estado": estado, "diff": diff, "nuevos": nuevos}
 
 
 # ---------- agentes ----------
 
-def correr_codex(modo, pedido, carpeta, a, log):
+def lanzar(cmd, pedido, carpeta, a, log):
+    """Corre el agente con el pedido por entrada estándar. La salida va al log a medida que sale."""
+    errores = log.with_suffix(".err")
+    with log.open("wb") as out, errores.open("wb") as err:
+        # Grupo de procesos propio: si vence el plazo, se cierran también los procesos que haya abierto el agente.
+        proceso = subprocess.Popen(cmd, cwd=carpeta, stdin=subprocess.PIPE, stdout=out, stderr=err,
+                                   start_new_session=True)
+        try:
+            proceso.communicate(pedido.encode("utf-8"), timeout=a.timeout)
+        except BaseException:
+            if hasattr(os, "killpg"):
+                try:
+                    os.killpg(proceso.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            proceso.kill()
+            proceso.wait()
+            raise
+    return proceso.returncode, log.read_text("utf-8", "replace"), errores.read_text("utf-8", "replace").strip()
+
+
+def correr_codex(pedido, carpeta, a, log):
     salida = log.with_suffix(".md")
-    cmd = [programa("codex"), "exec", "--sandbox", "workspace-write" if modo == "hacer" else "read-only",
+    cmd = [programa("codex"), "exec", "--sandbox", "workspace-write" if a.modo == "hacer" else "read-only",
            "--skip-git-repo-check", "-C", str(carpeta), "-o", str(salida)]
     if a.modelo:
         cmd += ["-m", a.modelo]
     if a.esfuerzo:
         cmd += ["--effort", a.esfuerzo]
-    r = correr([*cmd, "-"], input=pedido, cwd=carpeta, timeout=a.timeout)
-    log.write_text(f"{r.stdout}\n--- stderr ---\n{r.stderr}", encoding="utf-8")
+    rc, _, errores = lanzar([*cmd, "-"], pedido, carpeta, a, log)
     respuesta = salida.read_text(encoding="utf-8") if salida.exists() else ""
-    # El detalle queda en el log; solo se muestra el final si algo falló.
-    return r.returncode, respuesta, r.stderr.strip()[-1500:] if r.returncode else ""
+    return rc, respuesta, errores[-1500:] if rc else ""
 
 
-def correr_gemini(modo, pedido, carpeta, a, log):
-    cmd = [programa("gemini"), "-p", pedido, "--output-format", "json", "--sandbox",
-           "--mode", "accept-edits" if modo == "hacer" else "plan"]
-    if modo == "hacer":
+def correr_gemini(pedido, carpeta, a, log):
+    # Sin `-p`, agy toma el pedido de la entrada estándar: no hay límite de tamaño ni queda a la vista en `ps`.
+    cmd = [programa("gemini"), "--output-format", "json", "--sandbox",
+           "--mode", "accept-edits" if a.modo == "hacer" else "plan"]
+    if a.modo == "hacer":
         # Corre comandos solo dentro del sandbox. Lo que quede afuera se niega.
         cmd += ["--settings", json.dumps({"toolPermission": "proceed-in-sandbox"})]
     if a.modelo:
         cmd += ["--model", a.modelo]
-    r = correr(cmd, cwd=carpeta, stdin=subprocess.DEVNULL, timeout=a.timeout)
-    log.write_text(f"{r.stdout}\n--- stderr ---\n{r.stderr}", encoding="utf-8")
+    if a.esfuerzo:
+        cmd += ["--effort", a.esfuerzo]
+    rc, texto, errores = lanzar(cmd, pedido, carpeta, a, log)
     try:
-        datos = json.loads(r.stdout)
-        respuesta, estado, error = datos.get("response") or "", datos.get("status"), datos.get("error")
-    except (ValueError, AttributeError):
-        respuesta, estado, error = "", None, None
-    rc = r.returncode or (0 if estado == "SUCCESS" else 1)
+        datos = json.loads(texto)
+    except ValueError:
+        datos = {}
+    if not isinstance(datos, dict):
+        datos = {}
+    if datos.get("status") != "SUCCESS":
+        rc = rc or 1
     # agy puede terminar con 0 aunque haya negado acciones: por eso los avisos se muestran siempre.
-    return rc, respuesta, "\n".join(str(t) for t in (error, r.stderr.strip()[-1500:]) if t)
+    negadas = datos.get("denied_actions")
+    avisos = [datos.get("error"), negadas and f"Acciones negadas: {json.dumps(negadas, ensure_ascii=False)}", errores[-1500:]]
+    return rc, datos.get("response") or "", "\n".join(str(t) for t in avisos if t)
 
 
 def trabajar(a):
@@ -184,16 +216,19 @@ def trabajar(a):
     if agotados:
         raise Salir(3, f"Sin cuota en {a.agente}: {json.dumps(agotados, ensure_ascii=False)}")
 
-    pedido = (TRABAJO if a.modo == "hacer" else SOLO_LECTURA) + a.pedido.read_text(encoding="utf-8")
+    pedido = TRABAJO if a.modo == "hacer" else SOLO_LECTURA
+    if a.modo == "revisar" and a.agente == "gemini":
+        pedido += SIN_TERMINAL
+    pedido += a.pedido.read_text(encoding="utf-8")
     log = Path(tempfile.mkdtemp(prefix=f"equipo-ia-{a.agente}-")) / f"{a.modo}.log"
     inicio = time.monotonic()
     try:
-        rc, respuesta, avisos = {"codex": correr_codex, "gemini": correr_gemini}[a.agente](a.modo, pedido, carpeta, a, log)
+        rc_cli, respuesta, avisos = {"codex": correr_codex, "gemini": correr_gemini}[a.agente](pedido, carpeta, a, log)
+        # Los otros códigos son diagnósticos del puente; un error del CLI siempre sale como 1.
+        rc = 0 if rc_cli == 0 and respuesta.strip() else 1
     except subprocess.TimeoutExpired:
-        rc, respuesta, avisos = 124, "", f"Se pasó de {a.timeout} segundos."
-    if rc == 0 and not respuesta.strip():
-        rc = 1
-    print(json.dumps({"rc": rc, "agente": a.agente, "modo": a.modo, "segundos": round(time.monotonic() - inicio, 1),
+        rc, rc_cli, respuesta, avisos = 124, None, "", f"Se pasó de {a.timeout} segundos."
+    print(json.dumps({"rc": rc, "rc_cli": rc_cli, "agente": a.agente, "modo": a.modo, "segundos": round(time.monotonic() - inicio, 1),
                       "cambio_el_repo": None if antes is None else antes != foto(carpeta),
                       "avisos": avisos, "log": str(log)}, ensure_ascii=False))
     print(f"----- respuesta de {a.agente} -----")
@@ -211,7 +246,7 @@ def main():
         p.add_argument("--pedido", type=Path, required=True, help="archivo de texto con el pedido")
         p.add_argument("--cd", type=Path, required=True, help="carpeta del proyecto")
         p.add_argument("--modelo", help="por omisión, el que tenga configurado cada CLI")
-        p.add_argument("--esfuerzo", help="solo Codex: low, medium, high…")
+        p.add_argument("--esfuerzo", help="low, medium, high…")
         p.add_argument("--tope", type=float, default=100, help="%% usado a partir del cual no arranca (100 = usar todo)")
         p.add_argument("--timeout", type=int, default=3600, help="segundos")
     a = ap.parse_args()
