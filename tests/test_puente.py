@@ -150,6 +150,20 @@ class Puente(unittest.TestCase):
         time.sleep(4)
         self.assertFalse(tarde.exists(), "un proceso hijo siguió escribiendo después del plazo")
 
+    def test_cancelar_el_puente_cierra_al_agente(self):
+        tarde = self.repo / "tarde.txt"
+        env = {**os.environ, "PATH": f"{self.bin}:/usr/bin:/bin", "TMPDIR": str(self.base), "LENTO": str(tarde)}
+        p = subprocess.Popen([sys.executable, str(PUENTE), "revisar", "codex", "--pedido", str(self.pedido),
+                              "--cd", str(self.repo)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        logs = lambda: [f for f in self.base.glob("equipo-ia-*/revisar.log") if f.read_text()]
+        limite = time.time() + 15
+        while not logs() and time.time() < limite:
+            time.sleep(0.05)
+        p.terminate()
+        self.assertEqual(p.wait(10), 143)
+        time.sleep(4)
+        self.assertFalse(tarde.exists(), "el agente siguió escribiendo después de cancelar")
+
     def test_error_del_cli_no_se_confunde_con_falta_de_cuota(self):
         r, datos = self.correr("revisar", "codex", RC="3")
         self.assertEqual((r.returncode, datos["rc_cli"]), (1, 3))

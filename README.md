@@ -158,14 +158,16 @@ python3 puente.py hacer gemini --pedido pedido.md --cd ~/mi-proyecto
 | Modo | Codex | Gemini |
 |---|---|---|
 | `revisar` | Sandbox `read-only` | Modo `plan` con sandbox |
-| `hacer` | Sandbox `workspace-write` | Modo `accept-edits` con sandbox |
+| `hacer` | Sandbox `workspace-write` | Modo `accept-edits`; corre comandos sin preguntar, pero solo dentro del sandbox |
 
 Cuidados que toma el script:
 
-- **`hacer` exige un repo git sin cambios pendientes**, así lo que hizo el agente queda separado de lo tuyo.
-- **Compara el repo antes y después**, también en `revisar`. Si algo cambió, lo informa. No mira los archivos ignorados por git.
+- **`hacer` exige un repo git con al menos un commit y sin cambios pendientes**, así lo que hizo el agente queda separado de lo tuyo.
+- **Compara el repo antes y después**, también en `revisar`. Si algo cambió, lo informa. No mira los archivos ignorados por git ni lo que hay dentro de `.git`. Si la carpeta no es un repo con commits, informa `null`.
 - **Muestra los avisos de `agy`**, que puede terminar «bien» aunque le hayan negado acciones.
 - **No arranca sin cuota.** Con `--tope 70` guardás el 30 %. Si no logra averiguar la cuota, sigue igual.
+
+Cada corrida deja un registro completo en la carpeta temporal del sistema; la ruta sale en `log`.
 
 Opciones: `--modelo`, `--esfuerzo`, `--tope` y `--timeout`. Sin `--modelo`, usa el que tengas configurado en cada programa.
 

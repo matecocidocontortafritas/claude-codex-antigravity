@@ -35,7 +35,7 @@ Script: `scripts/puente.py`, dentro de la carpeta de esta skill. Abajo, `<skill>
 ## Hacer
 
 1. Escribí un pedido que se entienda solo, a partir de `plantillas/pedido-hacer.md`. El otro agente no ve esta charla.
-2. El proyecto tiene que ser un repo git sin cambios pendientes; si no, el script no arranca.
+2. El proyecto tiene que ser un repo git con al menos un commit y sin cambios pendientes; si no, el script no arranca.
 3. `python3 <skill>/scripts/puente.py hacer codex --pedido <archivo> --cd <proyecto>` (o `hacer gemini`). Corrélo en segundo
    plano si puede tardar más de dos minutos.
 4. Leé `avisos`, revisá `git status` y `git diff`, y corré las pruebas. Recién ahí dalo por bueno.

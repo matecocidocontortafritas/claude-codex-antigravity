@@ -12,6 +12,7 @@ Códigos de salida: 0 bien · 1 falló o no respondió · 3 sin cuota · 4 falta
 5 el repo no está limpio · 124 se pasó del tiempo · 127 el CLI no está instalado.
 """
 import argparse
+import hashlib
 import json
 import os
 import shutil
@@ -51,6 +52,16 @@ def correr(cmd, **opciones):
     return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", **opciones)
 
 
+def matar(proceso):
+    """Cierra el proceso y los que haya abierto (en Windows, solo el proceso)."""
+    if hasattr(os, "killpg"):
+        try:
+            os.killpg(proceso.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+    proceso.kill()
+
+
 def programa(agente):
     ruta = shutil.which(PROGRAMAS[agente])
     if not ruta:
@@ -63,8 +74,8 @@ def programa(agente):
 def cuota_codex():
     """Le pregunta la cuota a `codex app-server`, por su protocolo JSON-RPC (OpenAI lo marca como experimental)."""
     proceso = subprocess.Popen([programa("codex"), "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                               stderr=subprocess.DEVNULL, text=True, encoding="utf-8")
-    reloj = threading.Timer(30, proceso.kill)
+                               stderr=subprocess.DEVNULL, text=True, encoding="utf-8", start_new_session=True)
+    reloj = threading.Timer(30, matar, [proceso])
     reloj.start()
 
     def enviar(mensaje):
@@ -80,13 +91,13 @@ def cuota_codex():
                 enviar({"id": 2, "method": "account/rateLimits/read"})
             elif mensaje.get("id") == 2:
                 limites = mensaje["result"]["rateLimits"]
-                return [{"limite": duracion(v.get("windowDurationMins")), "usado": v["usedPercent"],
+                return [{"limite": duracion(v.get("windowDurationMins")), "usado": float(v["usedPercent"]),
                          "renueva": fecha(v.get("resetsAt"))}
                         for v in (limites.get("primary"), limites.get("secondary")) if v]
         raise ValueError("Codex cerró sin contestar")
     finally:
         reloj.cancel()
-        proceso.kill()
+        matar(proceso)
         proceso.wait()
         proceso.stdin.close()
         proceso.stdout.close()
@@ -120,7 +131,7 @@ def cuota(agente):
 # ---------- git ----------
 
 def git(carpeta, *args):
-    r = subprocess.run(["git", "-C", str(carpeta), *args], capture_output=True)
+    r = subprocess.run(["git", "-c", "core.fsmonitor=false", "-C", str(carpeta), *args], capture_output=True, timeout=120)
     return r.stdout if r.returncode == 0 else None
 
 
@@ -129,12 +140,13 @@ def foto(carpeta):
     commit = git(carpeta, "rev-parse", "HEAD")
     if commit is None:
         return None
-    raiz = Path(git(carpeta, "rev-parse", "--show-toplevel").decode().strip())
+    raiz = Path(os.fsdecode(git(carpeta, "rev-parse", "--show-toplevel") or b".").rstrip("\n"))
     nuevos = {}
-    for nombre in git(raiz, "ls-files", "--others", "--exclude-standard", "-z").decode(errors="surrogateescape").split("\0"):
-        if nombre:
-            nuevos[nombre] = git(raiz, "hash-object", "--", nombre)
-    estado, diff = git(raiz, "status", "--porcelain", "-uall"), git(raiz, "diff", "--binary", "HEAD")
+    for nombre in os.fsdecode(git(raiz, "ls-files", "--others", "--exclude-standard", "-z") or b"").split("\0"):
+        ruta = raiz / nombre
+        if nombre and ruta.is_file() and not ruta.is_symlink():
+            nuevos[nombre] = hashlib.sha256(ruta.read_bytes()).digest()
+    estado, diff = git(raiz, "status", "--porcelain", "-uall"), git(raiz, "diff", "--binary", "--no-ext-diff", "--no-textconv", "HEAD")
     if estado is None or diff is None:
         raise Salir(1, "No pude leer el estado de git.")
     return {"commit": commit, "estado": estado, "diff": diff, "nuevos": nuevos}
@@ -152,12 +164,7 @@ def lanzar(cmd, pedido, carpeta, a, log):
         try:
             proceso.communicate(pedido.encode("utf-8"), timeout=a.timeout)
         except BaseException:
-            if hasattr(os, "killpg"):
-                try:
-                    os.killpg(proceso.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
-            proceso.kill()
+            matar(proceso)
             proceso.wait()
             raise
     return proceso.returncode, log.read_text("utf-8", "replace"), errores.read_text("utf-8", "replace").strip()
@@ -172,8 +179,8 @@ def correr_codex(pedido, carpeta, a, log):
     if a.esfuerzo:
         cmd += ["--effort", a.esfuerzo]
     rc, _, errores = lanzar([*cmd, "-"], pedido, carpeta, a, log)
-    respuesta = salida.read_text(encoding="utf-8") if salida.exists() else ""
-    return rc, respuesta, errores[-1500:] if rc else ""
+    respuesta = salida.read_text("utf-8", "replace") if salida.exists() else ""
+    return rc, respuesta, errores[-1500:] if rc or not respuesta.strip() else ""
 
 
 def correr_gemini(pedido, carpeta, a, log):
@@ -194,20 +201,25 @@ def correr_gemini(pedido, carpeta, a, log):
         datos = {}
     if not isinstance(datos, dict):
         datos = {}
-    if datos.get("status") != "SUCCESS":
-        rc = rc or 1
+    respuesta = datos.get("response")
+    completo = datos.get("status") == "SUCCESS" and isinstance(respuesta, str)
     # agy puede terminar con 0 aunque haya negado acciones: por eso los avisos se muestran siempre.
     negadas = datos.get("denied_actions")
-    avisos = [datos.get("error"), negadas and f"Acciones negadas: {json.dumps(negadas, ensure_ascii=False)}", errores[-1500:]]
-    return rc, datos.get("response") or "", "\n".join(str(t) for t in avisos if t)
+    avisos = [None if completo else f"agy no terminó bien (estado: {datos.get('status')}).", datos.get("error"),
+              negadas and f"Acciones negadas: {json.dumps(negadas, ensure_ascii=False)}", errores[-1500:]]
+    return rc, respuesta if completo else "", "\n".join(str(t) for t in avisos if t)
 
 
 def trabajar(a):
     programa(a.agente)
     if not a.cd.is_dir():
         raise Salir(1, f"No existe la carpeta {a.cd}.")
-    if correr(LOGIN[a.agente], timeout=60).returncode != 0:
-        raise Salir(4, f"Falta iniciar sesión: la persona tiene que correr `{PROGRAMAS[a.agente]} login`.")
+    if not a.pedido.is_file():
+        raise Salir(1, f"No existe el pedido {a.pedido}.")
+    sesion = correr(LOGIN[a.agente], timeout=60)
+    if sesion.returncode != 0:
+        detalle = (sesion.stderr or sesion.stdout).strip()[-300:]
+        raise Salir(4, f"Falta iniciar sesión: la persona tiene que correr `{PROGRAMAS[a.agente]} login`. {detalle}")
     carpeta = a.cd.resolve()
     antes = foto(carpeta)
     if a.modo == "hacer" and (antes is None or antes["estado"]):
@@ -219,7 +231,7 @@ def trabajar(a):
     pedido = TRABAJO if a.modo == "hacer" else SOLO_LECTURA
     if a.modo == "revisar" and a.agente == "gemini":
         pedido += SIN_TERMINAL
-    pedido += a.pedido.read_text(encoding="utf-8")
+    pedido += a.pedido.read_text("utf-8", "replace")
     log = Path(tempfile.mkdtemp(prefix=f"equipo-ia-{a.agente}-")) / f"{a.modo}.log"
     inicio = time.monotonic()
     try:
@@ -228,8 +240,12 @@ def trabajar(a):
         rc = 0 if rc_cli == 0 and respuesta.strip() else 1
     except subprocess.TimeoutExpired:
         rc, rc_cli, respuesta, avisos = 124, None, "", f"Se pasó de {a.timeout} segundos."
+    try:
+        cambio = None if antes is None else antes != foto(carpeta)
+    except (Salir, OSError, subprocess.TimeoutExpired) as e:
+        cambio, avisos = None, f"{avisos}\nNo pude comparar el repo: {e}".strip()
     print(json.dumps({"rc": rc, "rc_cli": rc_cli, "agente": a.agente, "modo": a.modo, "segundos": round(time.monotonic() - inicio, 1),
-                      "cambio_el_repo": None if antes is None else antes != foto(carpeta),
+                      "cambio_el_repo": cambio,
                       "avisos": avisos, "log": str(log)}, ensure_ascii=False))
     print(f"----- respuesta de {a.agente} -----")
     print(respuesta or f"(sin respuesta; mirá el log: {log})")
@@ -250,6 +266,8 @@ def main():
         p.add_argument("--tope", type=float, default=100, help="%% usado a partir del cual no arranca (100 = usar todo)")
         p.add_argument("--timeout", type=int, default=3600, help="segundos")
     a = ap.parse_args()
+    # Si cancelan el puente, que también se cierre el agente.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     try:
         if a.modo == "cuota":
             for agente in PROGRAMAS:
